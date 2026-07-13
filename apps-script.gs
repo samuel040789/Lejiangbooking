@@ -150,6 +150,24 @@ function doGet(e) {
     return json({ products: result });
   }
 
+  // ── 取得帳號列表（管理員用）──
+  if (action === 'getAccountList') {
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = ss.getSheetByName(ACCOUNT_SHEET);
+    if (!sheet || sheet.getLastRow() <= 1) return json({ accounts: [] });
+    const vals = sheet.getDataRange().getValues();
+    const accounts = vals.slice(1).map(function(r, i) {
+      return {
+        rowIndex: i + 2,
+        username: String(r[0] || '').trim(),
+        store:    String(r[2] || '').trim(),
+        active:   String(r[3] || '').trim(),
+        role:     String(r[4] || '').trim()
+      };
+    }).filter(function(a) { return a.username; });
+    return json({ accounts: accounts });
+  }
+
   // ── 取得商品列表（管理員 CRUD 用）──
   if (action === 'getProductList') {
     const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
@@ -220,6 +238,31 @@ function doPost(e) {
   try {
     const data = JSON.parse(e.postData.contents);
     const ss   = SpreadsheetApp.openById(SPREADSHEET_ID);
+
+    // ── 新增帳號 ──
+    if (data.action === 'addAccount') {
+      const s = ss.getSheetByName(ACCOUNT_SHEET);
+      s.appendRow([data.username, data.password||'', data.store||'', data.active||'YES', data.role||'']);
+      return json({ success: true });
+    }
+
+    // ── 修改帳號 ──
+    if (data.action === 'updateAccount') {
+      const s = ss.getSheetByName(ACCOUNT_SHEET);
+      const r = parseInt(data.row);
+      s.getRange(r, 1).setValue(data.username);
+      if (data.password) s.getRange(r, 2).setValue(data.password); // 有填才更新密碼
+      s.getRange(r, 3).setValue(data.store || '');
+      s.getRange(r, 4).setValue(data.active || 'YES');
+      s.getRange(r, 5).setValue(data.role || '');
+      return json({ success: true });
+    }
+
+    // ── 刪除帳號 ──
+    if (data.action === 'deleteAccount') {
+      ss.getSheetByName(ACCOUNT_SHEET).deleteRow(parseInt(data.row));
+      return json({ success: true });
+    }
 
     // ── 新增商品 ──
     if (data.action === 'addProduct') {

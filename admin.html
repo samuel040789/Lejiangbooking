@@ -401,6 +401,7 @@
   <button class="filter-tab" data-filter="已取消" onclick="setFilter('已取消',this)">✕ 已取消</button>
   <button class="filter-tab" data-filter="__stats__" onclick="setFilter('__stats__',this)">📊 月度統計</button>
   <button class="filter-tab admin-only" id="tabProducts" data-filter="__products__" onclick="setFilter('__products__',this)" style="display:none">🛍️ 商品管理</button>
+  <button class="filter-tab admin-only" id="tabAccounts" data-filter="__accounts__" onclick="setFilter('__accounts__',this)" style="display:none">👤 帳號管理</button>
 </div>
 
 <!-- Stats View -->
@@ -420,6 +421,20 @@
 <!-- Orders -->
 <div class="orders-container" id="ordersContainer">
   <div class="empty-state"><div class="emoji">📋</div><div>載入中…</div></div>
+</div>
+
+<!-- 帳號管理 -->
+<div class="product-view" id="accountView">
+  <div class="product-toolbar">
+    <h3>👤 帳號管理</h3>
+    <button class="add-product-btn" onclick="openAccountModal()">＋ 新增帳號</button>
+  </div>
+  <div class="product-table-wrap">
+    <table class="product-table">
+      <thead><tr><th>帳號</th><th>門市名稱</th><th>權限</th><th>啟用</th><th>操作</th></tr></thead>
+      <tbody id="accountTableBody"><tr><td colspan="5" style="text-align:center;padding:30px;color:#999">載入中…</td></tr></tbody>
+    </table>
+  </div>
 </div>
 
 <!-- 商品管理 -->
@@ -465,6 +480,50 @@
     <div class="modal-footer">
       <button class="btn-cancel" onclick="closeProductModal()">取消</button>
       <button class="btn-save" onclick="saveProduct()">儲存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 帳號編輯 Modal -->
+<div class="modal-overlay" id="accountModal">
+  <div class="modal product-modal" style="max-width:420px">
+    <div class="modal-header">
+      <h2 id="accountModalTitle">新增帳號</h2>
+      <button class="close-btn" onclick="closeAccountModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="acctRowIndex">
+      <div class="form-row">
+        <label>帳號 *</label>
+        <input type="text" id="acctUsername" placeholder="例：guanyin">
+      </div>
+      <div class="form-row">
+        <label>密碼 *<span id="acctPwdHint" style="font-size:.78rem;color:#999;font-weight:400">（留空則不修改）</span></label>
+        <input type="text" id="acctPassword" placeholder="輸入密碼">
+      </div>
+      <div class="form-row">
+        <label>門市名稱 *</label>
+        <input type="text" id="acctStore" placeholder="例：觀音店">
+      </div>
+      <div class="form-row">
+        <label>權限</label>
+        <select id="acctRole">
+          <option value="">一般（加盟主叫貨用）</option>
+          <option value="出貨">出貨（後台查看訂單）</option>
+          <option value="管理員">管理員（後台完整權限）</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label>啟用</label>
+        <select id="acctActive">
+          <option value="YES">啟用</option>
+          <option value="NO">停用</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-cancel" onclick="closeAccountModal()">取消</button>
+      <button class="btn-save" onclick="saveAccount()">儲存</button>
     </div>
   </div>
 </div>
@@ -704,9 +763,10 @@ async function doAdminLogin() {
 function showAdminUI() {
   document.getElementById('loginScreen').classList.add('hidden');
   document.getElementById('adminNameTag').textContent = adminName + '（' + adminRole + '）';
-  // 管理員才顯示商品管理 tab
+  // 管理員才顯示商品管理與帳號管理 tab
   if (adminRole === '管理員') {
     document.getElementById('tabProducts').style.display = '';
+    document.getElementById('tabAccounts').style.display = '';
   }
   loadOrders();
   startAutoRefresh();
@@ -834,12 +894,16 @@ function setFilter(filter, el) {
   document.getElementById('ordersContainer').style.display = 'none';
   document.getElementById('statsView').classList.remove('show');
   document.getElementById('productView').classList.remove('show');
+  document.getElementById('accountView').classList.remove('show');
   if (filter === '__stats__') {
     document.getElementById('statsView').classList.add('show');
     renderMonthStats();
   } else if (filter === '__products__') {
     document.getElementById('productView').classList.add('show');
     loadProducts();
+  } else if (filter === '__accounts__') {
+    document.getElementById('accountView').classList.add('show');
+    loadAccounts();
   } else {
     document.getElementById('ordersContainer').style.display = 'block';
     renderOrders();
@@ -1161,6 +1225,106 @@ async function deleteProduct(rowIndex, name) {
     await fetch(SCRIPT_URL, {method:'POST', body:JSON.stringify({action:'deleteProduct', row:rowIndex})});
     showToast('✅ 已刪除');
     loadProducts();
+  } catch(e) { showToast('❌ 刪除失敗'); }
+}
+
+// ─── 帳號管理 ────────────────────────────────────────────────
+let allAccounts = [];
+let editingAcctRow = null;
+
+async function loadAccounts() {
+  try {
+    const res = await fetch(`${SCRIPT_URL}?action=getAccountList`);
+    const data = await res.json();
+    allAccounts = data.accounts || [];
+    renderAccounts();
+  } catch(e) {
+    document.getElementById('accountTableBody').innerHTML =
+      '<tr><td colspan="5" style="text-align:center;padding:30px;color:#999">載入失敗</td></tr>';
+  }
+}
+
+function renderAccounts() {
+  const tbody = document.getElementById('accountTableBody');
+  if (!allAccounts.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:30px;color:#999">目前沒有帳號</td></tr>';
+    return;
+  }
+  tbody.innerHTML = allAccounts.map(a => {
+    const roleTag = a.role === '管理員'
+      ? '<span style="background:#e8f5e9;color:#2e7d32;border-radius:6px;padding:2px 8px;font-size:.78rem;font-weight:700">管理員</span>'
+      : a.role === '出貨'
+      ? '<span style="background:#e3f2fd;color:#1565c0;border-radius:6px;padding:2px 8px;font-size:.78rem;font-weight:700">出貨</span>'
+      : '<span style="background:#f5f5f5;color:#757575;border-radius:6px;padding:2px 8px;font-size:.78rem">一般</span>';
+    const activeTag = a.active === 'YES'
+      ? '<span style="color:#2e7d32;font-weight:700">✅ 啟用</span>'
+      : '<span style="color:#c62828;font-weight:700">❌ 停用</span>';
+    return `<tr>
+      <td style="font-weight:600">${a.username}</td>
+      <td>${a.store}</td>
+      <td>${roleTag}</td>
+      <td>${activeTag}</td>
+      <td>
+        <button class="prod-edit-btn" onclick="openAccountModal(${a.rowIndex})">✏️ 編輯</button>
+        <button class="prod-del-btn" onclick="deleteAccount(${a.rowIndex},'${a.username}')">🗑️ 刪除</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function openAccountModal(rowIndex) {
+  editingAcctRow = rowIndex || null;
+  document.getElementById('accountModalTitle').textContent = rowIndex ? '編輯帳號' : '新增帳號';
+  document.getElementById('acctRowIndex').value = rowIndex || '';
+  document.getElementById('acctPwdHint').style.display = rowIndex ? '' : 'none';
+  if (rowIndex) {
+    const a = allAccounts.find(x => x.rowIndex === rowIndex);
+    if (a) {
+      document.getElementById('acctUsername').value = a.username;
+      document.getElementById('acctPassword').value = '';
+      document.getElementById('acctStore').value = a.store;
+      document.getElementById('acctRole').value = a.role || '';
+      document.getElementById('acctActive').value = a.active || 'YES';
+    }
+  } else {
+    document.getElementById('acctUsername').value = '';
+    document.getElementById('acctPassword').value = '';
+    document.getElementById('acctStore').value = '';
+    document.getElementById('acctRole').value = '';
+    document.getElementById('acctActive').value = 'YES';
+  }
+  document.getElementById('accountModal').classList.add('open');
+}
+
+function closeAccountModal() {
+  document.getElementById('accountModal').classList.remove('open');
+}
+
+async function saveAccount() {
+  const username = document.getElementById('acctUsername').value.trim();
+  const password = document.getElementById('acctPassword').value.trim();
+  const store    = document.getElementById('acctStore').value.trim();
+  const role     = document.getElementById('acctRole').value;
+  const active   = document.getElementById('acctActive').value;
+  const row      = document.getElementById('acctRowIndex').value;
+  if (!username || !store) { showToast('⚠️ 請填寫帳號和門市名稱'); return; }
+  if (!row && !password)   { showToast('⚠️ 新增帳號請填寫密碼'); return; }
+  const payload = { action: row ? 'updateAccount' : 'addAccount', row: row||undefined, username, store, role, active };
+  if (password) payload.password = password;
+  try {
+    await fetch(SCRIPT_URL, {method:'POST', body:JSON.stringify(payload)});
+    closeAccountModal();
+    showToast(row ? '✅ 帳號已更新' : '✅ 帳號已新增');
+    loadAccounts();
+  } catch(e) { showToast('❌ 儲存失敗'); }
+}
+
+async function deleteAccount(rowIndex, username) {
+  if (!confirm(`確定要刪除帳號「${username}」嗎？`)) return;
+  try {
+    await fetch(SCRIPT_URL, {method:'POST', body:JSON.stringify({action:'deleteAccount', row:rowIndex})});
+    showToast('✅ 已刪除');
+    loadAccounts();
   } catch(e) { showToast('❌ 刪除失敗'); }
 }
 

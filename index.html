@@ -456,7 +456,7 @@ function doLogout(){if(!confirm('確定要登出嗎？'))return;localStorage.rem
 function fetchProducts(){
   var mainEl=document.getElementById('productMain');var tabsEl=document.getElementById('tabs');
   mainEl.innerHTML='<div class="products-loading"><span class="spin">⏳</span>載入商品中…</div>';tabsEl.innerHTML='';
-  fetch(SCRIPT_URL+'?action=getProducts')
+  fetch(SCRIPT_URL+'?action=getProducts&store='+encodeURIComponent(currentStore||''))
     .then(function(r){return r.json();})
     .then(function(data){
       if(!data.products||data.products.length===0){mainEl.innerHTML='<div class="products-error">目前沒有商品資料<br><small>請在 Google Sheet「商品管理」新增商品</small></div>';return;}

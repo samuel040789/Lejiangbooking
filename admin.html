@@ -445,8 +445,8 @@
   </div>
   <div class="product-table-wrap">
     <table class="product-table">
-      <thead><tr><th>類別</th><th>品名</th><th>單位</th><th>售價</th><th>操作</th></tr></thead>
-      <tbody id="productTableBody"><tr><td colspan="5" style="text-align:center;padding:30px;color:#999">載入中…</td></tr></tbody>
+      <thead><tr><th>類別</th><th>品名</th><th>單位</th><th>售價</th><th>適用門市</th><th>操作</th></tr></thead>
+      <tbody id="productTableBody"><tr><td colspan="6" style="text-align:center;padding:30px;color:#999">載入中…</td></tr></tbody>
     </table>
   </div>
 </div>
@@ -475,6 +475,11 @@
       <div class="form-row">
         <label>售價（每單位）*</label>
         <input type="text" id="editPrice" placeholder="例：$155/kg｜總價 $2,790 或 2400">
+      </div>
+      <div class="form-row">
+        <label>適用門市</label>
+        <input type="text" id="editStoreFilter" placeholder="留空＝所有店，填門市名稱限定，例：台積F20">
+        <small style="color:#999;font-size:.75rem">多店用逗號分隔不支援，請各自新增品項</small>
       </div>
     </div>
     <div class="modal-footer">
@@ -1167,6 +1172,7 @@ function renderProducts() {
       <td style="font-weight:600">${p.name}</td>
       <td>${p.unit}</td>
       <td>${p.price||'—'}</td>
+      <td style="font-size:.8rem;color:${p.storeFilter?'#e65100':'#999'}">${p.storeFilter||'全部'}</td>
       <td>
         <button class="prod-edit-btn" onclick="openProductModal(${p.rowIndex})">✏️ 編輯</button>
         <button class="prod-del-btn" onclick="deleteProduct(${p.rowIndex},'${p.name}')">🗑️ 刪除</button>
@@ -1185,12 +1191,14 @@ function openProductModal(rowIndex) {
       document.getElementById('editName').value = p.name;
       document.getElementById('editUnit').value = p.unit;
       document.getElementById('editPrice').value = p.price;
+      document.getElementById('editStoreFilter').value = p.storeFilter || '';
     }
   } else {
     document.getElementById('editCategory').value = '';
     document.getElementById('editName').value = '';
     document.getElementById('editUnit').value = '';
     document.getElementById('editPrice').value = '';
+    document.getElementById('editStoreFilter').value = '';
   }
   document.getElementById('productModal').classList.add('open');
 }
@@ -1209,7 +1217,8 @@ async function saveProduct() {
     action: row ? 'updateProduct' : 'addProduct',
     row: row || undefined,
     category: document.getElementById('editCategory').value.trim(),
-    name, unit, price
+    name, unit, price,
+    storeFilter: document.getElementById('editStoreFilter').value.trim()
   };
   try {
     await fetch(SCRIPT_URL, {method:'POST', body:JSON.stringify(payload)});

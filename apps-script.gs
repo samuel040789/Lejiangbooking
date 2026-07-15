@@ -37,7 +37,7 @@ function initProductSheet() {
   if (sheet) { Logger.log('商品管理已存在，略過'); return; }
 
   sheet = ss.insertSheet(PRODUCT_SHEET);
-  const headers = ['分類', '品名', '規格', '價格', '啟用(YES/NO)'];
+  const headers = ['分類', '品名', '規格', '價格', '啟用(YES/NO)', '適用門市'];
   sheet.appendRow(headers);
   sheet.setFrozenRows(1);
   sheet.getRange(1,1,1,headers.length).setFontWeight('bold').setBackground('#e65100').setFontColor('#fff');
@@ -127,6 +127,7 @@ function doGet(e) {
 
   // ── 取得商品（加盟主叫貨用）──
   if (action === 'getProducts') {
+    const store = String(e.parameter.store || '').trim(); // 當前登入門市
     const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
     const sheet = ss.getSheetByName(PRODUCT_SHEET);
     if (!sheet) return json({ products: [] });
@@ -134,13 +135,16 @@ function doGet(e) {
     const catMap = {};
     const catOrder = [];
     for (var i = 1; i < vals.length; i++) {
-      var row    = vals[i];
-      var cat    = String(row[0]).trim();
-      var name   = String(row[1]).trim();
-      var unit   = String(row[2]).trim();
-      var price  = String(row[3]).trim();
-      var active = String(row[4]).trim().toUpperCase();
+      var row         = vals[i];
+      var cat         = String(row[0]).trim();
+      var name        = String(row[1]).trim();
+      var unit        = String(row[2]).trim();
+      var price       = String(row[3]).trim();
+      var active      = String(row[4]).trim().toUpperCase();
+      var storeFilter = String(row[5] || '').trim(); // 適用門市（空=全部）
       if (!cat || !name || active !== 'YES') continue;
+      // 若有設適用門市，檢查是否符合當前門市
+      if (storeFilter && storeFilter !== store) continue;
       if (!catMap[cat]) { catMap[cat] = []; catOrder.push(cat); }
       catMap[cat].push({ name: name, unit: unit, price: price });
     }
@@ -176,12 +180,13 @@ function doGet(e) {
     const vals = sheet.getDataRange().getValues();
     const products = vals.slice(1).map(function(r, i) {
       return {
-        rowIndex: i + 2,
-        category: String(r[0] || '').trim(),
-        name:     String(r[1] || '').trim(),
-        unit:     String(r[2] || '').trim(),
-        price:    String(r[3] || '').trim(),
-        active:   String(r[4] || '').trim()
+        rowIndex:    i + 2,
+        category:    String(r[0] || '').trim(),
+        name:        String(r[1] || '').trim(),
+        unit:        String(r[2] || '').trim(),
+        price:       String(r[3] || '').trim(),
+        active:      String(r[4] || '').trim(),
+        storeFilter: String(r[5] || '').trim()  // 適用門市
       };
     }).filter(function(p) { return p.name; });
     return json({ products: products });
@@ -267,7 +272,7 @@ function doPost(e) {
     // ── 新增商品 ──
     if (data.action === 'addProduct') {
       const s = ss.getSheetByName(PRODUCT_SHEET);
-      s.appendRow([data.category || '', data.name, data.unit, data.price, 'YES']);
+      s.appendRow([data.category || '', data.name, data.unit, data.price, 'YES', data.storeFilter || '']);
       return json({ success: true });
     }
 
@@ -279,6 +284,7 @@ function doPost(e) {
       s.getRange(r, 2).setValue(data.name);
       s.getRange(r, 3).setValue(data.unit);
       s.getRange(r, 4).setValue(data.price);
+      s.getRange(r, 6).setValue(data.storeFilter || ''); // 適用門市
       return json({ success: true });
     }
 

@@ -78,6 +78,23 @@ function initProductSheet() {
 }
 
 // ════════════════════════════════════════════════════
+//  手動執行：在商品管理加「適用門市」欄標題
+// ════════════════════════════════════════════════════
+function addStoreFilterColumn() {
+  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  const sheet = ss.getSheetByName(PRODUCT_SHEET);
+  if (!sheet) { Logger.log('找不到商品管理'); return; }
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  // 檢查是否已有「適用門市」
+  if (headers.includes('適用門市')) { Logger.log('已存在，略過'); return; }
+  // 加在最後一欄右邊
+  const nextCol = sheet.getLastColumn() + 1;
+  sheet.getRange(1, nextCol).setValue('適用門市')
+       .setFontWeight('bold').setBackground('#e65100').setFontColor('#fff');
+  Logger.log('適用門市 欄位新增完成，在第 ' + nextCol + ' 欄');
+}
+
+// ════════════════════════════════════════════════════
 //  doGet
 // ════════════════════════════════════════════════════
 function doGet(e) {

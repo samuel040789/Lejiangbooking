@@ -132,6 +132,16 @@ main { padding: 10px; max-width: 800px; margin: 0 auto; }
 .qty-btn:active { background: var(--green-bg); }
 .qty-input { width: 42px; text-align: center; border: 1.5px solid var(--border); border-radius: 6px; padding: 4px; font-size: .92rem; font-weight: 700; }
 
+/* Variant Product Cards (制服尺寸 / 茶葉口味) */
+.product-card.has-variants { flex-direction: column; align-items: stretch; }
+.product-card.has-variants .product-header { display: flex; align-items: center; gap: 10px; }
+.product-card.has-variants .product-header .product-info { flex: 1; }
+.variant-list { width: 100%; margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.variant-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.variant-label { min-width: 44px; font-size: .85rem; color: var(--text-sub); font-weight: 600; }
+.variant-row.in-cart .variant-label { color: var(--green); font-weight: 700; }
+.variant-row .qty-input { width: 38px; }
+
 /* Loading */
 .products-loading { text-align: center; padding: 48px 20px; color: var(--text-sub); }
 .products-loading .spin { font-size: 2rem; display: block; margin-bottom: 12px; animation: spin 1s linear infinite; }
@@ -367,6 +377,12 @@ var products = [];
 var CAT_ICONS = { '雞肉類':'🍗','豬肉類':'🥩','魚類':'🐟','牛肉類':'🐄','蔬菜/紅藜':'🥦','醬料/粉':'🧂','耗材/包材':'📦' };
 var ITEM_ICONS = { '鮭魚':'🍣','巴東牛腱':'🥩','毛豆仁':'🫘','紅藜':'🌾','特調醋':'🫙','菇菇醬':'🫙','烤雞粉':'🧂','口水粉':'🌶','木頭便當盒':'🍱','加厚真空袋 20*30':'🛍','塑膠袋大':'🛍','塑膠袋中':'🛍','塑膠袋小':'🛍','裁切烤紙':'📄','真空幫浦油':'🛢','高溫膠帶 2m':'🔧','制服(2XL/XL/L/M/S)':'👕','茶葉(綠/紅/清/烏龍)':'🍵' };
 function getIcon(name,cat){return ITEM_ICONS[name]||CAT_ICONS[cat]||'📦';}
+// 有規格選項的品項設定
+var PRODUCT_VARIANTS = {
+  '制服': ['XS','S','M','L','XL','XXL'],
+  '茶葉': ['綠','紅','清','烏龍']
+};
+function getVariantType(name){ for(var k in PRODUCT_VARIANTS){ if(name.indexOf(k)>=0) return k; } return null; }
 function parsePrice(str){
   if(!str)return 0;
   var m=str.match(/總價\s*\$([0-9,]+\.?[0-9]*)/);
@@ -475,20 +491,44 @@ function buildUI(){
     var sec=document.createElement('div');sec.className='category'+(i===0?' active':'');sec.id='cat'+i;
     var title=document.createElement('div');title.className='category-title';title.textContent=ci+' '+grp.cat;sec.appendChild(title);
     var list=document.createElement('div');list.className='product-list';
-    for(var j=0;j<grp.items.length;j++){
+        for(var j=0;j<grp.items.length;j++){
       var p=grp.items[j];var pid='p_'+i+'_'+j;
-      var card=document.createElement('div');card.className='product-card';card.id='card_'+pid;
+      var card=document.createElement('div');card.id='card_'+pid;
       var ii=getIcon(p.name,grp.cat);
-      var en=p.name.replace(/'/g,'&#39;').replace(/\\/g,'\\\\');
       var eu=p.unit.replace(/'/g,'&#39;').replace(/\\/g,'\\\\');
-      var ph=p.price?'<div class="product-price">'+p.price+'</div>':'';
+      var ph=p.price?'<div class="product-price">'+p.price+'<\/div>':'';
       var ep=parsePrice(p.price);
-      card.innerHTML='<div class="product-icon">'+ii+'</div>'+
-        '<div class="product-info"><div class="product-name">'+p.name+'</div><div class="product-unit">'+p.unit+'</div>'+ph+'</div>'+
-        '<div class="qty-control">'+
-        '<button class="qty-btn" onclick="changeQty(\''+pid+'\',\''+en+'\',\''+eu+'\','+ep+',-1)">−</button>'+
-        '<input class="qty-input" id="qty_'+pid+'" type="number" min="0" value="0" onchange="setQty(\''+pid+'\',\''+en+'\',\''+eu+'\','+ep+',this.value)"/>'+
-        '<button class="qty-btn" onclick="changeQty(\''+pid+'\',\''+en+'\',\''+eu+'\','+ep+',1)">+</button></div>';
+      var vtype=getVariantType(p.name);
+      if(vtype){
+        card.className='product-card has-variants';
+        var vrows='';
+        var variants=PRODUCT_VARIANTS[vtype];
+        for(var vi=0;vi<variants.length;vi++){
+          var vv=variants[vi];var vid=pid+'_v'+vi;
+          var evn=(p.name+' ('+vv+')').replace(/'/g,'&#39;').replace(/\\/g,'\\\\');
+          vrows+='<div class="variant-row" id="vrow_'+vid+'">'+
+            '<span class="variant-label">'+vv+'<\/span>'+
+            '<div class="qty-control">'+
+            '<button class="qty-btn" onclick="changeVariantQty(\''+pid+'\',\''+vid+'\',\''+evn+'\',\''+eu+'\','+ep+',-1)">−<\/button>'+
+            '<input class="qty-input" id="qty_'+vid+'" type="number" min="0" value="0" onchange="setVariantQty(\''+pid+'\',\''+vid+'\',\''+evn+'\',\''+eu+'\','+ep+',this.value)"/>'+
+            '<button class="qty-btn" onclick="changeVariantQty(\''+pid+'\',\''+vid+'\',\''+evn+'\',\''+eu+'\','+ep+',1)">+<\/button>'+
+            '<\/div><\/div>';
+        }
+        card.innerHTML='<div class="product-header">'+
+          '<div class="product-icon">'+ii+'<\/div>'+
+          '<div class="product-info"><div class="product-name">'+vtype+'<\/div><div class="product-unit">'+p.unit+'<\/div>'+ph+'<\/div>'+
+          '<\/div>'+
+          '<div class="variant-list">'+vrows+'<\/div>';
+      } else {
+        card.className='product-card';
+        var en=p.name.replace(/'/g,'&#39;').replace(/\\/g,'\\\\');
+        card.innerHTML='<div class="product-icon">'+ii+'<\/div>'+
+          '<div class="product-info"><div class="product-name">'+p.name+'<\/div><div class="product-unit">'+p.unit+'<\/div>'+ph+'<\/div>'+
+          '<div class="qty-control">'+
+          '<button class="qty-btn" onclick="changeQty(\''+pid+'\',\''+en+'\',\''+eu+'\','+ep+',-1)">−<\/button>'+
+          '<input class="qty-input" id="qty_'+pid+'" type="number" min="0" value="0" onchange="setQty(\''+pid+'\',\''+en+'\',\''+eu+'\','+ep+',this.value)"/>'+
+          '<button class="qty-btn" onclick="changeQty(\''+pid+'\',\''+en+'\',\''+eu+'\','+ep+',1)">+<\/button><\/div>';
+      }
       list.appendChild(card);
     }
     sec.appendChild(list);mainEl.appendChild(sec);
@@ -504,7 +544,42 @@ function updateCart(id,name,unit,price,qty){
   else{delete cart[id];document.getElementById('card_'+id).classList.remove('in-cart');}
   renderCart();
 }
-function removeItem(id){document.getElementById('qty_'+id).value=0;document.getElementById('card_'+id).classList.remove('in-cart');delete cart[id];renderCart();}
+function removeItem(id){
+  var it=cart[id];
+  if(it&&it.cardId){removeVariantItem(id,it.cardId);return;}
+  document.getElementById('qty_'+id).value=0;document.getElementById('card_'+id).classList.remove('in-cart');delete cart[id];renderCart();
+}
+// 規格品項（制服/茶葉）的數量控制
+function changeVariantQty(cardId,vid,name,unit,price,delta){
+  var inp=document.getElementById('qty_'+vid);
+  var v=Math.max(0,(parseInt(inp.value)||0)+delta);
+  inp.value=v;updateVariantCart(cardId,vid,name,unit,price,v);
+}
+function setVariantQty(cardId,vid,name,unit,price,val){
+  var v=Math.max(0,parseInt(val)||0);
+  document.getElementById('qty_'+vid).value=v;
+  updateVariantCart(cardId,vid,name,unit,price,v);
+}
+function updateVariantCart(cardId,vid,name,unit,price,qty){
+  if(qty>0){ cart[vid]={name:name,unit:unit,price:price,qty:qty,cardId:cardId};
+    document.getElementById('vrow_'+vid).classList.add('in-cart');
+  } else { delete cart[vid];
+    document.getElementById('vrow_'+vid).classList.remove('in-cart');
+  }
+  var card=document.getElementById('card_'+cardId);
+  var rows=card.querySelectorAll('.variant-row.in-cart');
+  card.classList.toggle('in-cart',rows.length>0);
+  renderCart();
+}
+function removeVariantItem(vid,cardId){
+  document.getElementById('qty_'+vid).value=0;
+  document.getElementById('vrow_'+vid).classList.remove('in-cart');
+  delete cart[vid];
+  var card=document.getElementById('card_'+cardId);
+  var rows=card.querySelectorAll('.variant-row.in-cart');
+  card.classList.toggle('in-cart',rows.length>0);
+  renderCart();
+}
 function renderCart(){
   var c=document.getElementById('cartItems');var b=document.getElementById('cartBadge');var ids=Object.keys(cart);b.textContent=ids.length;
   if(ids.length===0){c.innerHTML='<div class="cart-empty">尚未選取任何品項</div>';return;}

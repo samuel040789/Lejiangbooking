@@ -1297,6 +1297,7 @@ function openAccountModal(rowIndex) {
       document.getElementById('acctStore').value = a.store;
       document.getElementById('acctRole').value = a.role || '';
       document.getElementById('acctActive').value = a.active || 'YES';
+      document.getElementById('acctEmail').value = a.email || '';
     }
   } else {
     document.getElementById('acctUsername').value = '';
@@ -1304,6 +1305,7 @@ function openAccountModal(rowIndex) {
     document.getElementById('acctStore').value = '';
     document.getElementById('acctRole').value = '';
     document.getElementById('acctActive').value = 'YES';
+    document.getElementById('acctEmail').value = '';
   }
   document.getElementById('accountModal').classList.add('open');
 }
@@ -1321,7 +1323,8 @@ async function saveAccount() {
   const row      = document.getElementById('acctRowIndex').value;
   if (!username || !store) { showToast('⚠️ 請填寫帳號和門市名稱'); return; }
   if (!row && !password)   { showToast('⚠️ 新增帳號請填寫密碼'); return; }
-  const payload = { action: row ? 'updateAccount' : 'addAccount', row: row||undefined, username, store, role, active };
+  const email = document.getElementById('acctEmail').value.trim();
+  const payload = { action: row ? 'updateAccount' : 'addAccount', row: row||undefined, username, store, role, active, email };
   if (password) payload.password = password;
   try {
     await fetch(SCRIPT_URL, {method:'POST', body:JSON.stringify(payload)});

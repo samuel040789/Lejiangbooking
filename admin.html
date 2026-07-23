@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="樂健屋後台">
-<link rel="manifest" href="manifest-admin.json">h
+<link rel="manifest" href="manifest-admin.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>樂健屋 ｜ 訂單後台管理</title>
 <style>
@@ -431,7 +431,7 @@
   </div>
   <div class="product-table-wrap">
     <table class="product-table">
-      <thead><tr><th>帳號</th><th>門市名稱</th><th>權限</th><th>啟用</th><th>操作</th></tr></thead>
+      <thead><tr><th>帳號</th><th>門市名稱</th><th>權限</th><th>啟用</th><th>Email</th><th>操作</th></tr></thead>
       <tbody id="accountTableBody"><tr><td colspan="5" style="text-align:center;padding:30px;color:#999">載入中…</td></tr></tbody>
     </table>
   </div>
@@ -525,6 +525,10 @@
           <option value="YES">啟用</option>
           <option value="NO">停用</option>
         </select>
+      </div>
+      <div class="form-row">
+        <label>Email <span style="font-size:.78rem;color:#999;font-weight:400">（店長必填，用於叫貨通知）</span></label>
+        <input type="email" id="acctEmail" placeholder="例：manager@example.com">
       </div>
     </div>
     <div class="modal-footer">
@@ -948,7 +952,7 @@ const KG_UNITS = [27, 25, 20, 18, 15, 10, 6, 4, 2.5];
 function parseQtyAndBase(qtyUnit) {
   if (!qtyUnit || qtyUnit === '—') return { qty: 0, baseUnit: '' };
   // 新格式（有空格）："2 18公斤/件"
-  const sp = qtyUnit.match(/^(\d+\.?\d*)\s+[\d.]+公斤\/(\S+)/);
+  const sp = qtyUnit.match(/^(\d+\.?\d*)\s+[[d.]+公斤\/(\S+)/);
   if (sp) return { qty: parseFloat(sp[1]), baseUnit: sp[2] };
   // 舊格式（無空格）："218公斤/件"
   if (qtyUnit.includes('公斤')) {
@@ -1276,6 +1280,7 @@ function renderAccounts() {
       <td>${a.store}</td>
       <td>${roleTag}</td>
       <td>${activeTag}</td>
+      <td style="font-size:.82rem;color:${a.email?'#1565c0':'#bdbdbd'}">${a.email||'—'}</td>
       <td>
         <button class="prod-edit-btn" onclick="openAccountModal(${a.rowIndex})">✏️ 編輯</button>
         <button class="prod-del-btn" onclick="deleteAccount(${a.rowIndex},'${a.username}')">🗑️ 刪除</button>

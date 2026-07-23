@@ -229,6 +229,27 @@ main { padding: 10px; max-width: 800px; margin: 0 auto; }
 .hist-status.s1 { background: #e8f5e9; color: #2e7d32; }
 .hist-status.s2 { background: #e3f2fd; color: #1565c0; }
 .hist-status.s3 { background: #fce4ec; color: #c62828; }
+.hist-status.s4 { background: #ede7f6; color: #6a1b9a; }
+.hist-status.s5 { background: #ffebee; color: #b71c1c; font-style: italic; }
+
+/* Approval */
+.approval-btn {
+  background: #fff3e0; color: #e65100; border: 2px solid #e65100; border-radius: 18px;
+  padding: 7px 13px; font-size: .85rem; font-weight: 700;
+  cursor: pointer; display: flex; align-items: center; gap: 5px;
+}
+#approvalModal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 300; align-items: flex-start; justify-content: center; padding: 20px; }
+#approvalModal.open { display: flex; }
+.approval-box { background: #fff; border-radius: 16px; width: 100%; max-width: 560px; display: flex; flex-direction: column; max-height: 88vh; overflow: hidden; margin: auto; }
+.approval-header { background: #6a1b9a; color: #fff; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+.approval-header h2 { font-size: 1rem; }
+.approval-body { flex: 1; overflow-y: auto; padding: 12px; }
+.approval-card { background: #fff; border: 1.5px solid #ede7f6; border-radius: 12px; padding: 13px 15px; margin-bottom: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+.approval-card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+.approval-card-actions { display: flex; gap: 8px; margin-top: 10px; }
+.approve-btn { flex: 1; background: var(--green); color: #fff; border: none; border-radius: 8px; padding: 9px; font-size: .88rem; font-weight: 700; cursor: pointer; }
+.reject-btn { flex: 1; background: #c62828; color: #fff; border: none; border-radius: 8px; padding: 9px; font-size: .88rem; font-weight: 700; cursor: pointer; }
+.resubmit-btn { margin-top: 10px; width: 100%; background: none; border: 1.5px solid #6a1b9a; color: #6a1b9a; border-radius: 8px; padding: 8px; font-size: .85rem; font-weight: 700; cursor: pointer; }
 .hist-time { font-size: .78rem; color: var(--text-sub); margin-bottom: 5px; }
 .hist-deliver { font-size: .82rem; font-weight: 600; margin-bottom: 5px; }
 .hist-items { font-size: .82rem; color: #444; line-height: 1.7; }
@@ -283,6 +304,7 @@ main { padding: 10px; max-width: 800px; margin: 0 auto; }
   </div>
   <div class="header-btns">
     <button class="hist-btn" onclick="openHistory()">📋 訂單記錄</button>
+    <button class="approval-btn" id="approvalBtn" style="display:none" onclick="openApproval()">🔔 待審核</button>
     <button class="cart-btn" onclick="toggleCart()">🛒 購物車 <span class="cart-badge" id="cartBadge">0</span></button>
   </div>
 </header>
@@ -362,6 +384,13 @@ main { padding: 10px; max-width: 800px; margin: 0 auto; }
     <div class="hist-body" id="histBody"></div>
   </div>
 </div>
+
+<div id="approvalModal">
+  <div class="approval-box">
+    <div class="approval-header"><h2>🔔 待員工送出審核</h2><button class="close-btn" onclick="closeApproval()">✕</button></div>
+    <div class="approval-body" id="approvalBody"></div>
+  </div>
+</div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -372,6 +401,8 @@ var AUTH_KEY = 'lejiawu_auth';
 var cart = {};
 var currentStore = '';
 var currentUser = '';
+var currentRole = '';
+var currentNeedsApproval = false;
 var products = [];
 
 var CAT_ICONS = { '雞肉類':'🍗','豬肉類':'🥩','魚類':'🐟','牛肉類':'🐄','蔬菜/紅藜':'🥦','醬料/粉':'🧂','耗材/包材':'📦' };
@@ -449,7 +480,7 @@ function doLogin(){
   fetch(SCRIPT_URL+'?action=login&u='+encodeURIComponent(u)+'&p='+encodeURIComponent(p))
     .then(function(r){return r.json();})
     .then(function(data){
-      if(data.success){localStorage.setItem(AUTH_KEY,JSON.stringify({user:u,store:data.store}));enterApp({user:u,store:data.store});}
+      if(data.success){localStorage.setItem(AUTH_KEY,JSON.stringify({user:u,store:data.store,role:data.role||'',needsApproval:!!data.needsApproval}));enterApp({user:u,store:data.store,role:data.role||'',needsApproval:!!data.needsApproval});}
       else{showLoginError('帳號或密碼錯誤，請重試');btn.textContent='登入';btn.disabled=false;}
     }).catch(function(){showLoginError('連線失敗，請檢查網路後重試');btn.textContent='登入';btn.disabled=false;});
 }
@@ -457,16 +488,33 @@ function showLoginError(msg){var el=document.getElementById('loginError');el.tex
 document.getElementById('loginPass').addEventListener('keydown',function(e){if(e.key==='Enter')doLogin();});
 function enterApp(auth){
   currentUser=auth.user;currentStore=auth.store;
+  currentRole=auth.role||'';currentNeedsApproval=!!auth.needsApproval;
   document.getElementById('loginScreen').style.display='none';
   document.getElementById('app').style.display='block';
   document.getElementById('storeTag').textContent=currentStore;
-  document.getElementById('logoutInfo').textContent='登入帳號：'+currentUser+'　門市：'+currentStore;
+  document.getElementById('logoutInfo').textContent='登入帳號：'+currentUser+'　門市：'+currentStore+(currentRole?'　['+ currentRole+']':'');
+  // 店長才顯示審核按鈕
+  var ab=document.getElementById('approvalBtn');
+  ab.style.display=(currentRole==='店長')?'flex':'none';
   renderShipBanner();
   populateShipDateSelect();
   fetchProducts();
 }
 function doLogout(){if(!confirm('確定要登出嗎？'))return;localStorage.removeItem(AUTH_KEY);location.reload();}
-(function(){var s=localStorage.getItem(AUTH_KEY);if(s){try{enterApp(JSON.parse(s));}catch(e){localStorage.removeItem(AUTH_KEY);}}})();
+(function(){
+  var s=localStorage.getItem(AUTH_KEY);
+  if(s){
+    try{
+      var parsed=JSON.parse(s);
+      // 若快取沒有 role（舊版快取），清除並強制重新登入以取得最新角色
+      if(typeof parsed.role==='undefined'||parsed.role===null){
+        localStorage.removeItem(AUTH_KEY);
+        return;
+      }
+      enterApp(parsed);
+    }catch(e){localStorage.removeItem(AUTH_KEY);}
+  }
+})();
 
 /* === FETCH PRODUCTS === */
 function fetchProducts(){
@@ -491,15 +539,16 @@ function buildUI(){
     var sec=document.createElement('div');sec.className='category'+(i===0?' active':'');sec.id='cat'+i;
     var title=document.createElement('div');title.className='category-title';title.textContent=ci+' '+grp.cat;sec.appendChild(title);
     var list=document.createElement('div');list.className='product-list';
-        for(var j=0;j<grp.items.length;j++){
+    for(var j=0;j<grp.items.length;j++){
       var p=grp.items[j];var pid='p_'+i+'_'+j;
       var card=document.createElement('div');card.id='card_'+pid;
       var ii=getIcon(p.name,grp.cat);
       var eu=p.unit.replace(/'/g,'&#39;').replace(/\\/g,'\\\\');
-      var ph=p.price?'<div class="product-price">'+p.price+'<\/div>':'';
+      var ph=p.price?'<div class="product-price">'+p.price+'</div>':'';
       var ep=parsePrice(p.price);
       var vtype=getVariantType(p.name);
       if(vtype){
+        // 有規格品項（制服 / 茶葉）
         card.className='product-card has-variants';
         var vrows='';
         var variants=PRODUCT_VARIANTS[vtype];
@@ -507,27 +556,28 @@ function buildUI(){
           var vv=variants[vi];var vid=pid+'_v'+vi;
           var evn=(p.name+' ('+vv+')').replace(/'/g,'&#39;').replace(/\\/g,'\\\\');
           vrows+='<div class="variant-row" id="vrow_'+vid+'">'+
-            '<span class="variant-label">'+vv+'<\/span>'+
+            '<span class="variant-label">'+vv+'</span>'+
             '<div class="qty-control">'+
-            '<button class="qty-btn" onclick="changeVariantQty(\''+pid+'\',\''+vid+'\',\''+evn+'\',\''+eu+'\','+ep+',-1)">−<\/button>'+
+            '<button class="qty-btn" onclick="changeVariantQty(\''+pid+'\',\''+vid+'\',\''+evn+'\',\''+eu+'\','+ep+',-1)">−</button>'+
             '<input class="qty-input" id="qty_'+vid+'" type="number" min="0" value="0" onchange="setVariantQty(\''+pid+'\',\''+vid+'\',\''+evn+'\',\''+eu+'\','+ep+',this.value)"/>'+
-            '<button class="qty-btn" onclick="changeVariantQty(\''+pid+'\',\''+vid+'\',\''+evn+'\',\''+eu+'\','+ep+',1)">+<\/button>'+
-            '<\/div><\/div>';
+            '<button class="qty-btn" onclick="changeVariantQty(\''+pid+'\',\''+vid+'\',\''+evn+'\',\''+eu+'\','+ep+',1)">+</button>'+
+            '</div></div>';
         }
         card.innerHTML='<div class="product-header">'+
-          '<div class="product-icon">'+ii+'<\/div>'+
-          '<div class="product-info"><div class="product-name">'+vtype+'<\/div><div class="product-unit">'+p.unit+'<\/div>'+ph+'<\/div>'+
-          '<\/div>'+
-          '<div class="variant-list">'+vrows+'<\/div>';
+          '<div class="product-icon">'+ii+'</div>'+
+          '<div class="product-info"><div class="product-name">'+vtype+'</div><div class="product-unit">'+p.unit+'</div>'+ph+'</div>'+
+          '</div>'+
+          '<div class="variant-list">'+vrows+'</div>';
       } else {
+        // 一般品項
         card.className='product-card';
         var en=p.name.replace(/'/g,'&#39;').replace(/\\/g,'\\\\');
-        card.innerHTML='<div class="product-icon">'+ii+'<\/div>'+
-          '<div class="product-info"><div class="product-name">'+p.name+'<\/div><div class="product-unit">'+p.unit+'<\/div>'+ph+'<\/div>'+
+        card.innerHTML='<div class="product-icon">'+ii+'</div>'+
+          '<div class="product-info"><div class="product-name">'+p.name+'</div><div class="product-unit">'+p.unit+'</div>'+ph+'</div>'+
           '<div class="qty-control">'+
-          '<button class="qty-btn" onclick="changeQty(\''+pid+'\',\''+en+'\',\''+eu+'\','+ep+',-1)">−<\/button>'+
+          '<button class="qty-btn" onclick="changeQty(\''+pid+'\',\''+en+'\',\''+eu+'\','+ep+',-1)">−</button>'+
           '<input class="qty-input" id="qty_'+pid+'" type="number" min="0" value="0" onchange="setQty(\''+pid+'\',\''+en+'\',\''+eu+'\','+ep+',this.value)"/>'+
-          '<button class="qty-btn" onclick="changeQty(\''+pid+'\',\''+en+'\',\''+eu+'\','+ep+',1)">+<\/button><\/div>';
+          '<button class="qty-btn" onclick="changeQty(\''+pid+'\',\''+en+'\',\''+eu+'\','+ep+',1)">+</button></div>';
       }
       list.appendChild(card);
     }
@@ -566,6 +616,7 @@ function updateVariantCart(cardId,vid,name,unit,price,qty){
   } else { delete cart[vid];
     document.getElementById('vrow_'+vid).classList.remove('in-cart');
   }
+  // 只要有任一規格>0，整張卡片標記 in-cart
   var card=document.getElementById('card_'+cardId);
   var rows=card.querySelectorAll('.variant-row.in-cart');
   card.classList.toggle('in-cart',rows.length>0);
@@ -656,10 +707,13 @@ function submitOrder(){
   text+='━━━━━━━━━━━━━━━━\n請總部確認後回覆 ✅';
   document.getElementById('orderText').textContent=text;
   document.getElementById('modalOverlay').classList.add('open');
-  var payload={store:currentStore,contact:o.contact,deliverDate:o.dateVal,note:o.note,total:o.orderTotal,items:o.ids.map(function(id){var it=cart[id];return{name:it.name,qty:it.qty,unit:it.unit.split('（')[0]};})};
+  var payload={account:currentUser,store:currentStore,contact:o.contact,deliverDate:o.dateVal,note:o.note,total:o.orderTotal,items:o.ids.map(function(id){var it=cart[id];return{name:it.name,qty:it.qty,unit:it.unit.split('（')[0]};})};
   var se=document.getElementById('uploadStatus');se.textContent='⏳ 上傳訂單中…';se.className='upload-status uploading';
   fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
-    .then(function(){se.textContent='✅ 訂單已上傳到後台';se.className='upload-status success';})
+    .then(function(){
+      var msg=currentNeedsApproval?'✅ 訂單已送出，等待店長審核':'✅ 訂單已上傳到後台';
+      se.textContent=msg;se.className='upload-status success';
+    })
     .catch(function(){se.textContent='⚠️ 上傳失敗，請複製備份';se.className='upload-status error';});
   pendingOrder=null;
 }
@@ -684,10 +738,23 @@ function openHistory(){
       if(orders.length===0){body.innerHTML='<div class="hist-empty">目前沒有訂單記錄</div>';return;}
       var h='';
       for(var i=0;i<orders.length;i++){
-        var o=orders[i];var cancelled=o.status==='已取消';
-        var sc=cancelled?'s3':(o.status==='已出貨'?'s2':(o.status==='已確認'?'s1':'s0'));
+        var o=orders[i];var cancelled=o.status==='已取消';var rejected=o.status==='已駁回';
+        var sc;
+        if(cancelled)sc='s3';
+        else if(o.status==='已出貨')sc='s2';
+        else if(o.status==='已確認')sc='s1';
+        else if(o.status==='待店長確認')sc='s4';
+        else if(o.status==='已駁回')sc='s5';
+        else sc='s0';
         var il=(o.items||'').split(' | ').map(function(s){return '・'+s;}).join('<br>');
-        var cb=(!cancelled&&o.status==='待確認')?'<button class="cancel-order-btn" onclick="cancelOrder('+o.rowIndex+',\''+o.orderId+'\')">✕ 取消此訂單</button>':'';
+        var cb='';
+        if(!cancelled&&!rejected&&(o.status==='待確認'||o.status==='待店長確認')){
+          cb='<button class="cancel-order-btn" onclick="cancelOrder('+o.rowIndex+',\''+o.orderId+'\')">✕ 取消此訂單</button>';
+        }
+        if(rejected){
+          var safeNote=(o.note||'').replace(/'/g,"\\'");
+          cb='<button class="resubmit-btn" onclick="resubmitOrder(\''+safeNote+'\')">🔄 修改後重送</button>';
+        }
         h+='<div class="hist-card'+(cancelled?' cancelled':'')+'">'+
           '<div class="hist-card-top"><span class="hist-order-id">'+o.orderId+'</span><span class="hist-status '+sc+'">'+o.status+'</span></div>'+
           '<div class="hist-time">下單時間：'+o.time+'</div>'+
@@ -705,6 +772,62 @@ function cancelOrder(rowIndex,orderId){
     .then(function(r){return r.json();})
     .then(function(data){if(data.success){showToast('訂單已取消');openHistory();}else{alert(data.error||'取消失敗，請聯絡總部');}})
     .catch(function(){alert('連線失敗，請稍後再試');});
+}
+
+/* === APPROVAL (店長) === */
+function openApproval(){
+  document.getElementById('approvalModal').classList.add('open');
+  var body=document.getElementById('approvalBody');
+  body.innerHTML='<div class="hist-loading">⏳ 載入待審核訂單…</div>';
+  fetch(SCRIPT_URL+'?action=getPendingApprovals&store='+encodeURIComponent(currentStore))
+    .then(function(r){return r.json();})
+    .then(function(data){
+      var orders=data.orders||[];
+      if(orders.length===0){body.innerHTML='<div class="hist-empty">目前沒有待審核訂單 ✅</div>';return;}
+      var h='';
+      for(var i=0;i<orders.length;i++){
+        var o=orders[i];
+        var il=(o.items||'').split(' | ').map(function(s){return '・'+s;}).join('<br>');
+        var ri=o.rowIndex;
+        h+='<div class="approval-card">'+
+          '<div class="approval-card-top"><span class="hist-order-id">'+o.orderId+'</span><span class="hist-status s4">待審核</span></div>'+
+          '<div class="hist-time">下單時間：'+o.time+'</div>'+
+          (o.deliverDate?'<div class="hist-deliver">預計寄出：'+o.deliverDate+'</div>':'')+
+          '<div class="hist-items">'+il+'</div>'+
+          (o.note?'<div class="hist-note">備註：'+o.note+'</div>':'')+
+          '<div class="approval-card-actions">'+
+          '<button class="approve-btn" onclick="doApprove('+ri+')">✅ 批准送出</button>'+
+          '<button class="reject-btn" onclick="doReject('+ri+')">✕ 駁回</button>'+
+          '</div></div>';
+      }
+      body.innerHTML=h;
+    }).catch(function(){body.innerHTML='<div class="hist-empty">載入失敗，請稍後再試</div>';});
+}
+function closeApproval(){document.getElementById('approvalModal').classList.remove('open');}
+
+function doApprove(rowIndex){
+  if(!confirm('確定批准此訂單並送交總部？'))return;
+  fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({action:'approveOrder',row:rowIndex})})
+  .then(function(){showToast('✅ 已批准，訂單已送交總部');openApproval();})
+  .catch(function(){showToast('❌ 操作失敗，請重試');});
+}
+
+function doReject(rowIndex){
+  var reason=prompt('請輸入駁回原因（選填）：');
+  if(reason===null)return; // 使用者按取消
+  fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({action:'rejectOrder',row:rowIndex,reason:reason||''})})
+  .then(function(){showToast('已駁回，員工可修改後重送');openApproval();})
+  .catch(function(){showToast('❌ 操作失敗，請重試');});
+}
+
+function resubmitOrder(originalNote){
+  closeHistory();
+  // 把備註還原（移除駁回原因標記讓員工重新編輯）
+  var cleanNote=(originalNote||'').replace(/｜?【駁回原因】[^｜]*/g,'').trim();
+  document.getElementById('orderNote').value=cleanNote;
+  showToast('請重新選擇品項，修改後送出即可重送');
 }
 
 function showToast(msg){var t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(function(){t.classList.remove('show');},2500);}

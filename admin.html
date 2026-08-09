@@ -1000,7 +1000,7 @@ function renderMonthStats() {
   if (!ym) return;
 
   const orders = allOrders.filter(o =>
-    getOrderMonth(o.time) === ym && o.status !== '已取消'
+    getOrderMonth(o.time) === ym && o.status === '已出貨'
   );
 
   const stores = [...new Set(orders.map(o => o.store).filter(Boolean))].sort();
